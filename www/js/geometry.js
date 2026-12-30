@@ -2,19 +2,27 @@
 /* ---------- Geometry engine: turns a spec into real dimensions (mm) ----------
    Model coordinates: x along the centre line from the nut (0) toward the bridge, y across (treble side positive). */
 
-function crSpline(P, closed, seg) {
+function crSpline(P, closed, seg) {   // centripetal Catmull-Rom through P; a third element 'c' marks a sharp corner
   seg = seg || 10;
   const out = [], n = P.length;
   const get = i => closed ? P[((i % n) + n) % n] : P[Math.max(0, Math.min(n - 1, i))];
   const last = closed ? n : n - 1;
+  const knot = (a, b) => Math.max(1e-4, Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.5));
   for (let i = 0; i < last; i++) {
     const p1 = get(i), p2 = get(i + 1);
-    const p0 = p1[2] === 'c' ? p1 : get(i - 1), p3 = p2[2] === 'c' ? p2 : get(i + 2);
+    let p0 = get(i - 1), p3 = get(i + 2);
+    if (p1[2] === 'c' || (!closed && i === 0)) p0 = [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]];
+    if (p2[2] === 'c' || (!closed && i === n - 2)) p3 = [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+    const t0 = 0, t1 = t0 + knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
     for (let k = 0; k < seg; k++) {
-      const t = k / seg, t2 = t * t, t3 = t2 * t, q = [];
+      const t = t1 + (t2 - t1) * k / seg, q = [];
       for (let a = 0; a < 2; a++) {
-        q.push(0.5 * (2 * p1[a] + (-p0[a] + p2[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 +
-          (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t3));
+        const A1 = (t1 - t) / (t1 - t0) * p0[a] + (t - t0) / (t1 - t0) * p1[a];
+        const A2 = (t2 - t) / (t2 - t1) * p1[a] + (t - t1) / (t2 - t1) * p2[a];
+        const A3 = (t3 - t) / (t3 - t2) * p2[a] + (t - t2) / (t3 - t2) * p3[a];
+        const B1 = (t2 - t) / (t2 - t0) * A1 + (t - t0) / (t2 - t0) * A2;
+        const B2 = (t3 - t) / (t3 - t1) * A2 + (t - t1) / (t3 - t1) * A3;
+        q.push((t2 - t) / (t2 - t1) * B1 + (t - t1) / (t2 - t1) * B2);
       }
       out.push(q);
     }
@@ -36,45 +44,51 @@ function areaOf(pts) {
 const r1 = v => Math.round(v * 10) / 10;
 const inch = v => (v / 25.4).toFixed(3) + '"';
 
-function buildHead(c, nutEE, w0) {
-  const n = c.strings, hw = w0 / 2;
-  const yN = i => -nutEE / 2 + i * nutEE / (n - 1);
-  const posts = new Array(n), buttons = [];
-  let pts;
-  if (c.head === 'inline' || c.head === 'reverse') {
-    const p = n > 6 ? 23.5 : 24.5, x0 = -40, pk = [];
-    for (let k = 0; k < n; k++) pk.push([x0 - p * k, yN(k) * 0.8 - 6 - k]);
-    const a = pk[0], b = pk[n - 1], sl = (b[1] - a[1]) / (b[0] - a[0]);
-    const E = x => a[1] + (x - a[0]) * sl - 14;
-    const st = c.headStyle, lead = [[0, -hw, 'c'], [-10, -hw - 1], [-24, E(-24) + 3], [-42, E(-42)]];
-    const tail = [[-70, hw + 4], [-24, hw + 1], [0, hw, 'c']];
-    if (st === 'pointed') pts = lead.concat([[b[0] - 10, E(b[0] - 10)], [b[0] - 50, E(b[0] - 50) - 2, 'c'], [b[0] - 14, b[1] + 15], [b[0] + 34, b[1] + 19]], tail);
-    else if (st === 'hook') pts = lead.concat([[b[0] - 6, E(b[0] - 6)], [b[0] - 32, E(b[0] - 32) - 1], [b[0] - 60, b[1] + 8, 'c'], [b[0] - 34, b[1] + 21], [b[0] + 6, b[1] + 17], [b[0] + 40, b[1] + 17]], tail);
-    else if (st === 'slim') pts = lead.concat([[b[0], E(b[0])], [b[0] - 14, E(b[0] - 14) + 3], [b[0] - 22, b[1] + 2], [b[0] - 18, b[1] + 13], [b[0] - 4, b[1] + 17], [b[0] + 30, b[1] + 16]], tail);
-    else pts = lead.concat([[b[0], E(b[0])], [b[0] - 17, E(b[0] - 17) + 2], [b[0] - 30, b[1] - 3], [b[0] - 32, b[1] + 13], [b[0] - 21, b[1] + 26], [b[0] + 4, b[1] + 28], [b[0] + 34, b[1] + 22]], tail);
-    const m = c.head === 'reverse' ? -1 : 1;
-    for (let k = 0; k < n; k++) {
-      const si = m === 1 ? k : n - 1 - k;
-      posts[si] = [pk[k][0], m * pk[k][1]];
-      buttons.push([pk[k][0], m * (E(pk[k][0]) - 9), m * -1]);
-    }
-    if (m === -1) pts = pts.map(q => [q[0], -q[1], q[2]]).reverse();
-  } else {
-    const m1 = Math.ceil(n / 2), m2 = n - m1, p = n > 6 ? 34 : 38, x0 = -44;
-    const yk = k => 19 + 6.5 * k;
-    for (let k = 0; k < m1; k++) { posts[k] = [x0 - p * k, -yk(k)]; buttons.push([x0 - p * k, -yk(m1 - 1) - 23, -1]); }
-    for (let k = 0; k < m2; k++) { posts[n - 1 - k] = [x0 - p * k, yk(k)]; buttons.push([x0 - p * k, yk(m1 - 1) + 23, 1]); }
-    const xl = x0 - p * (m1 - 1), W = yk(m1 - 1) + 14;
-    const st = c.headStyle, base = [[0, -hw, 'c'], [-12, -hw - 1], [-28, -hw - 8], [-52, -W + 4], [-84, -W]];
-    const mirror = h => h.slice().reverse().map(q => [q[0], -q[1], q[2]]);
-    if (st === 'pointed') { const h = [[0, -hw, 'c'], [-12, -hw - 1], [-30, -hw - 8], [-56, -W + 4], [xl, -W], [xl - 24, -W + 3, 'c']]; pts = h.concat([[xl - 56, 0, 'c']], mirror(h)); }
-    else if (st === 'flat') { const h = base.concat([[xl - 10, -W - 1], [xl - 28, -W + 1, 'c']]); pts = h.concat(mirror(h)); }
-    else if (st === 'scoop') { const h = base.concat([[xl - 8, -W - 1]]); pts = h.concat([[xl - 34, -W + 2, 'c'], [xl - 44, -W * .3], [xl - 34, W * .3], [xl - 20, W - 1, 'c']], mirror(h)); }
-    else { const h = base.concat([[xl - 6, -W - 1], [xl - 27, -W + 2, 'c'], [xl - 35, -W * 0.45]]); pts = h.concat([[xl - 27, 0]], mirror(h)); }
+function inPoly(pts, x, y) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
   }
-  const line = crSpline(pts, false, 8);
+  return inside;
+}
+
+function buildHead(c, nutEE, w0) {
+  const n = c.strings, hw = w0 / 2, H = HEADS[c.headStyle] || HEADS.sc3, dW = hw - 21;
+  const cl = v => Math.max(0, Math.min(1, v));
+  const widen = p => p[1] + Math.sign(p[1]) * dW * cl(1 - (-p[0] - 25) / 45);
+  const posts = new Array(n), buttons = [];
+  let pts, rev = false;
+  if (H.lay === 'inline') {
+    const ext = n - 6, dp = H.dp, sh = u => ext * cl((-u - 30) / 100);
+    pts = H.pts.map(p => [p[0] + sh(p[0]) * dp[0], widen(p) + sh(p[0]) * dp[1], p[2]]);
+    rev = c.head === 'reverse';
+    for (let k = 0; k < n; k++) posts[rev ? n - 1 - k : k] = [H.p0[0] + dp[0] * k, (rev ? -1 : 1) * (H.p0[1] + dp[1] * k)];
+    if (rev) pts = pts.map(q => [q[0], -q[1], q[2]]).reverse();
+  } else if (H.lay === 'four2') {
+    const m2 = n - 4, ext = (m2 - 2) * 24;
+    pts = H.pts.map(p => [p[0] - ext * cl((-p[0] - 30) / 60), widen(p), p[2]]);
+    for (let k = 0; k < 4; k++) posts[k] = [-34 - 24 * k, -20 + 5 * k];
+    for (let k = 0; k < m2; k++) posts[n - 1 - k] = [-44 - 28 * k, 19 - 4 * k];
+  } else {
+    const m1 = Math.ceil(n / 2), m2 = n - m1, p = m1 > 3 ? H.p * 0.86 : H.p, dv = H.dv * 2 / Math.max(2, m1 - 1);
+    const ext = (m1 - 1) * p - 2 * H.p;
+    pts = H.pts.map(q => [q[0] - ext * cl((-q[0] - 30) / 80), widen(q), q[2]]);
+    for (let k = 0; k < m1; k++) posts[k] = [H.u0 - p * k, -(H.v0 + dv * k)];
+    for (let k = 0; k < m2; k++) posts[n - 1 - k] = [H.u0 - p * k, H.v0 + dv * k];
+  }
+  const line = crSpline([[0, -hw, 'c']].concat(pts, [[0, hw, 'c']]), false, 8);
+  /* tuner buttons sit just outside the nearest edge of each post */
+  posts.forEach((q, i) => {
+    let side;
+    if (H.lay === 'inline') side = rev ? 1 : -1; else side = q[1] < 0 ? -1 : 1;
+    if (H.lay === 'four2') side = i < 4 ? -1 : 1;
+    let edge = q[1];
+    line.forEach(e => { if (Math.abs(e[0] - q[0]) < 3.5 && (e[1] - edge) * side > 0) edge = e[1]; });
+    buttons.push([q[0], edge + side * 9, side]);
+  });
   const bb = bboxOf(line);
-  return {pts: line, path: pathOf(line), posts, buttons, bbox: bb, len: -bb.x0, width: bb.y1 - bb.y0};
+  return {pts: line, path: pathOf(line), posts, buttons, bbox: bb, len: -bb.x0, width: bb.y1 - bb.y0, lay: H.lay};
 }
 
 function derive(c) {
@@ -115,8 +129,24 @@ function derive(c) {
   }
   const yAt = (i, x) => strings[i].yN + (strings[i].yB - strings[i].yN) * x / L;
 
+  /* strings through the body: one hole per string behind the bridge */
+  let thru = null;
+  if (B.thru && c.stringThru) {
+    const mid = (n - 1) / 2;
+    thru = strings.map((s, i) => {
+      let x = L + 24;
+      if (c.bridge === 'tplate') x = L + 20;
+      if (c.bridge === 'tom') {
+        const t = Math.abs(i - mid) / mid;
+        x = L + 38 + (c.thruStyle === 'vee' ? (1 - t) * 16 : c.thruStyle === 'arc' ? (1 - t * t) * 12 : c.thruStyle === 'stagger' ? (n - 1 - i) * 4.2 : 0);
+      }
+      return [x, s.yB];
+    });
+  }
+  const endX = i => thru ? thru[i][0] : L + B.end;
+
   /* pickups */
-  const lay = PICKUPS[c.pickups].p, tomLike = c.bridge === 'tom' || c.bridge === 'wrap';
+  const lay = PICKUPS[c.pickups].p, tomLike = c.bridge === 'tom' || c.bridge === 'wrap' || c.bridge === 'bigs';
   const extra = (n - 6) * pitch;
   const pickups = [];
   const mk = (type, x, pos) => {
@@ -142,7 +172,8 @@ function derive(c) {
   const kc = CONTROLS[c.controls], labels = [];
   for (let i = 0; i < kc[0]; i++) labels.push(kc[0] > 1 ? 'Vol ' + (i + 1) : 'Volume');
   for (let i = 0; i < kc[1]; i++) labels.push(kc[1] > 1 ? 'Tone ' + (i + 1) : 'Tone');
-  const knobs = labels.map((l, i) => ({x: L + S.knobs[i][0], y: S.knobs[i][1], label: l}));
+  const kp = (S.kn && S.kn[labels.length]) || S.knobs;
+  const knobs = labels.map((l, i) => ({x: L + kp[i][0], y: kp[i][1], label: l}));
   let sw = null;
   if (c.switch !== 'none') {
     const tg = c.switch === '3toggle', p = tg ? S.tog : S.sw;
@@ -155,8 +186,18 @@ function derive(c) {
     bodyPts.forEach(p => { const s = (p[0] - L) * 0.5 + p[1] * 0.87; if (p[1] > 0 && s > bs) { bs = s; best = p; } });
     jack = {x: best[0], y: best[1], type: 'side'};
   }
+  /* active electronics: 9 V battery box routed from the back, clear of the other cavities */
+  let battery = null;
+  if (c.active) {
+    const bw = 62, bh = 34, mg = 7;
+    const fits = (u, v) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(k => inPoly(bodyPts, L + u + k[0] * (bw / 2 + mg), v + k[1] * (bh / 2 + mg)));
+    const cands = [[55, -95], [75, -85], [35, -105], [95, -70], [10, -105], [-25, -95], [120, -60], [150, -110], [160, -100], [200, -118], [230, -140], [-60, -95]];
+    for (let i = 0; i < cands.length && !battery; i++) if (fits(cands[i][0], cands[i][1])) battery = {x: L + cands[i][0], y: cands[i][1], w: bw, h: bh, depth: 27};
+    if (!battery) notes.push('No clear spot for a battery box on this body: the 9 V battery goes inside the control cavity (rout it 25 mm longer).');
+  }
+  if (B.vib && !inPoly(bodyPts, L + 126, 0)) notes.push('The vibrato tailpiece needs about 126 mm of body behind the bridge; this shape is too short there.');
   let kill = null;
-  if (c.killSwitch) kill = {x: L + S.knobs[0][0] - 34, y: S.knobs[0][1] + 26};
+  if (c.killSwitch) kill = {x: knobs[0].x - 30, y: knobs[0].y + 30};
 
   /* neck angle and heights */
   const fw = FRETWIRE[c.fretwire], boardT = 6.35, heelT = 25.4;
@@ -185,7 +226,7 @@ function derive(c) {
   let wBody = body.area * ((T - topT) * dens + topT * topD) * 1e-9 * 0.86;
   if (c.carve === 'carved') wBody *= 0.93;
   const wNeck = 0.36 * (L / 648) * (WOODS[c.neckWood].d / 705) * (w0 / 42) + 0.12 * WOODS[c.boardWood].d / 850;
-  const wHw = 0.75 + (B.trem ? 0.3 : 0) + (c.bridge === 'floyd' ? 0.35 : 0) + pickups.length * 0.09 + n * 0.035;
+  const wHw = 0.75 + (B.trem || B.vib ? 0.3 : 0) + (c.bridge === 'floyd' ? 0.35 : 0) + pickups.length * 0.09 + n * 0.035;
   const weight = wBody + wNeck + wHw;
   if (weight > 4.4) notes.push('Estimated weight is high (' + weight.toFixed(1) + ' kg). A lighter body wood, thinner body or chambering would help.');
   if (c.bridge === 'floyd') notes.push('Locking tremolo: the nut is replaced by a locking nut and the body needs the maker\'s exact rout template.');
@@ -195,8 +236,8 @@ function derive(c) {
   const gauges = (GAUGES[n][c.gauge] || GAUGES[n][Object.keys(GAUGES[n])[0]]);
   const anyH = lay.indexOf('H') >= 0, anyP = lay.indexOf('P') >= 0;
   return {c, n, L, S, B, notes, frets, fretX, pitch, spread, nutEE, boardEnd, halfW, w0, wEnd, w12, hw, xj, jointFret,
-    body, guard, pocket, strings, yAt, pickups, knobs, sw, jack, kill, fw, boardT, heelT, carveH, hf, Ljb, angle, bridgeH,
+    body, guard, pocket, strings, yAt, pickups, knobs, sw, jack, kill, battery, thru, endX, fw, boardT, heelT, carveH, hf, Ljb, angle, bridgeH,
     headAngle, head, total, rod, weight, wBody, wNeck, topT, gauges, anyH, anyP,
-    pot: (anyH || anyP) ? '500k' : '250k', cap: anyH ? '0.022 \u00b5F' : '0.047 \u00b5F',
+    pot: c.active ? '25k' : (anyH || anyP) ? '500k' : '250k', cap: c.active ? '0.1 \u00b5F' : anyH ? '0.022 \u00b5F' : '0.047 \u00b5F',
     tunerHole: c.tuners === 'vintage' ? 8.7 : 10, radiusMM: c.radius === 'compound' ? 254 : parseFloat(c.radius) * 25.4};
 }

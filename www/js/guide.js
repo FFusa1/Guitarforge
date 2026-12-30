@@ -8,6 +8,7 @@ const CON = {bolt: 'Bolt-on', set: 'Set neck', thru: 'Neck-through'};
 function wiringLines(c, D) {
   const lay = PICKUPS[c.pickups].p, n = lay.filter(Boolean).length, kc = CONTROLS[c.controls], out = [];
   out.push('Pots: ' + D.pot + ' audio taper × ' + (kc[0] + kc[1]) + '. Tone capacitor ' + D.cap + (kc[1] ? '' : ' (not used: no tone control)') + '.');
+  if (c.active) out.push('Active pickups run on a 9 V battery' + (D.battery ? ' in its own box on the back' : ' kept inside the control cavity') + '. Battery red lead to the red (power) lead of every pickup. Battery black lead to the RING lug of a stereo output jack: the battery is then switched on only while a cable is plugged in. Jack tip is signal, sleeve is ground.');
   if (n === 1) out.push('Single pickup: hot lead straight to the volume pot input lug (lug 3). No selector switch.');
   else if (kc[0] === 2) out.push('Each pickup hot goes to its own volume pot (lug 3). Each volume wiper (lug 2) goes to one outer lug of the ' + D.sw.ways + '-way switch; the switch common goes to the jack tip.' +
     (n === 3 ? ' The middle pickup joins the neck volume.' : ''));
@@ -21,10 +22,11 @@ function wiringLines(c, D) {
   if (kc[1] === 1) out.push('Tone pot: lug 3 linked to the volume input, capacitor from lug 2 to the pot case.');
   if (kc[1] === 2 && kc[0] === 1) out.push('Two tones: tone 1 from the neck' + (n === 3 ? '/middle' : '') + ' side of the switch, tone 2 from the bridge side. Each has its capacitor from lug 2 to ground (they can share one cap).');
   if (kc[1] === 2 && kc[0] === 2) out.push('Each tone pot hangs off its own volume input (lug 3) with its own capacitor to ground.');
-  if (c.coilSplit) out.push('Coil split: use a push-pull pot for the tone. Join each humbucker\'s two series-link wires and take them to the push-pull switch so that pulling up shorts them to ground.');
+  if (c.coilSplit && c.active) out.push('Coil split: most active humbuckers cannot be split. Fit it only if your pickup maker lists a split or voicing wire, and follow their diagram.');
+  else if (c.coilSplit) out.push('Coil split: use a push-pull pot for the tone. Join each humbucker\'s two series-link wires and take them to the push-pull switch so that pulling up shorts them to ground.');
   if (c.trebleBleed) out.push('Treble bleed: 1 nF capacitor in parallel with a 150 k resistor across volume lugs 3 and 2.');
   if (c.killSwitch) out.push('Kill switch: momentary normally-open button between jack tip and ground.');
-  out.push('Ground: link every pot case, the switch frame and the jack sleeve. Run a bare wire from the cavity to the ' + (D.B.trem ? 'tremolo spring claw' : c.bridge === 'tom' || c.bridge === 'wrap' ? 'bass-side bridge stud bushing' : 'underside of the bridge plate') + ' so the strings are grounded.');
+  out.push('Ground: link every pot case, the switch frame and the jack sleeve. Run a bare wire from the cavity to the ' + (D.B.trem ? 'tremolo spring claw' : ['tom', 'wrap', 'bigs'].indexOf(c.bridge) >= 0 ? 'bass-side bridge stud bushing' : 'underside of the bridge plate') + ' so the strings are grounded.' + (c.active ? ' (Active pickups stay quiet without the string ground, but fit it anyway if you may swap to passive pickups later.)' : ''));
   out.push('Shield the cavities with copper foil or conductive paint and connect the shield to ground.');
   return out;
 }
@@ -39,7 +41,7 @@ function setupLines(c, D) {
     'Saddle radius matches the fretboard: ' + (c.radius === 'compound' ? '16"' : c.radius + '"') + '.',
     'Intonation: 12th-fret note equals the 12th harmonic. Sharp → move saddle back, flat → forward.',
     'Pickup height (fretting the last fret): ' + (D.anyH ? 'humbuckers 2.4 mm bass / 2.0 mm treble' : 'single coils 2.4 mm bass / 2.0 mm treble') + '.',
-    D.B.trem ? (c.bridge === 'floyd' ? 'Tremolo base plate parallel to the body; balance spring tension against the strings.' : 'Tremolo: 3 springs; back of the plate floating 2-3 mm, or decked flat if you prefer.') : 'Stop/hardtail: no balancing needed.'
+    D.B.trem ? (c.bridge === 'floyd' ? 'Tremolo base plate parallel to the body; balance spring tension against the strings.' : 'Tremolo: 3 springs; back of the plate floating 2-3 mm, or decked flat if you prefer.') : c.bridge === 'bigs' ? 'Vibrato tailpiece: no balancing needed. A drop of graphite in the nut slots and on the roller saddles keeps it returning to pitch.' : 'Fixed bridge: no balancing needed.'
   ];
 }
 
@@ -83,13 +85,13 @@ function finishSteps(c, D) {
 }
 
 function buildGuide(c, D) {
-  const L = D.L, T = c.bodyThick, pk = D.pocket, tom = c.bridge === 'tom' || c.bridge === 'wrap', g = [];
+  const L = D.L, T = c.bodyThick, pk = D.pocket, tom = c.bridge === 'tom' || c.bridge === 'wrap' || c.bridge === 'bigs', g = [];
   const capT = D.topT, lay = D.pickups;
   const R = c.radius === 'compound' ? '10" at the nut blending to 16" at the last fret' : c.radius + '" (' + f1(D.radiusMM) + ' mm)';
   const neckBlankL = c.construction === 'thru' ? Math.ceil((D.total + 40) / 10) * 10 : Math.ceil((D.head.len + pk.x1 + 40) / 10) * 10;
 
   g.push({t: 'Before you start', time: 'Read once, fully', warn: 'Routers, bandsaws and spray finishes can injure you permanently. Wear eye and ear protection, a dust mask when sanding and a respirator when spraying. Never rout freehand without a template or fence, and take shallow passes.', steps: [
-    {t: 'What you are building', d: SHAPES[c.shape].n + ', ' + c.strings + '-string, ' + (L / 25.4).toFixed(2) + '" scale (' + mm(L) + '), ' + CON[c.construction].toLowerCase() + ', ' + PICKUPS[c.pickups].n + ' pickups, ' + BRIDGES[c.bridge].n.toLowerCase() + '. Expect 60-100 hours of work plus finish curing time.'},
+    {t: 'What you are building', d: SHAPES[c.shape].n + ', ' + c.strings + '-string, ' + (L / 25.4).toFixed(2) + '" scale (' + mm(L) + '), ' + CON[c.construction].toLowerCase() + ', ' + PICKUPS[c.pickups].n + (c.active ? ' active' : '') + ' pickups, ' + (D.thru && c.bridge === 'tom' ? 'tune-o-matic bridge' : BRIDGES[c.bridge].n.toLowerCase()) + (D.thru ? ' with the strings through the body' : '') + (c.fholes && D.S.fh ? ', semi-hollow with f-holes' : '') + '. Expect 60-100 hours of work plus finish curing time.'},
     {t: 'Buy the hardware first', d: 'Have the bridge, tuners, pickups, pots, switch, jack, truss rod and nut in your hands before cutting wood. Measure the real parts and correct the drawings where they differ; hardware varies between makers. This matters most for the bridge' + (D.B.trem ? ' and tremolo routs' : '') + '.'},
     {t: 'Print the templates', d: 'Export the PDF with full-size templates. Print at 100 %, check the 150 mm scale bar with a ruler, trim the sheets on the dashed frames and tape them together.'},
     {t: 'The one rule of layout', d: 'Everything is positioned from two lines: the <b>centre line</b> and the <b>scale line</b> (where the bridge saddles sit, ' + mm(L) + ' from the nut face). Mark both on every part and never measure from an edge.'}
@@ -142,9 +144,13 @@ function buildGuide(c, D) {
   bs.push({t: 'Check the geometry', d: 'Fit the neck dry. Lay a straightedge on the frets: at the scale line it should sit ' + mm(D.hf + (D.Ljb * Math.tan(D.angle * Math.PI / 180))) + ' above the body top, which puts the strings at about ' + mm(D.bridgeH) + ' at the bridge. Stretch two threads from the nut slots of the outer strings to the bridge position and confirm they are symmetric about the centre line. Fix alignment now, not later.'});
   lay.forEach(p => bs.push({t: p.pos + ' pickup rout', d: PU_SIZE[p.type].n + ': centre ' + mm(L - p.x) + ' in front of the scale line' + (p.rot ? ', slanted 10° (bass side nearer the neck)' : '') + '. Rout ' + kv(f1(p.rw) + ' × ' + f1(p.rd) + ' mm, ' + f1(p.depth) + ' deep') + (p.type === 'H' ? ' with the two ear pockets for the mounting legs (22 mm deep).' : '.') + ' Drill out most of the waste with a Forstner bit first.'}));
   const cvD = c.ctrlMount === 'front' ? Math.min(38, T - 8) : T - 6;
-  bs.push({t: 'Control cavity', d: c.ctrlMount === 'front' ? 'Rout the control cavity from the front following the template, ' + mm(cvD) + ' deep. It will be covered by the ' + (SHAPES[c.shape].front === 'plate' ? 'control plate' : 'pickguard') + '.' :
+  if (c.fholes && D.S.fh) bs.push({t: 'Controls', d: 'No control cavity on a semi-hollow body: the pots, switch and jack mount through the top into the hollow wing. Wire the whole harness outside the guitar on a cardboard copy of the hole layout, then feed it in through the f-hole and pull each part up into its hole with a length of plastic tubing or string.'});
+  else bs.push({t: 'Control cavity', d: c.ctrlMount === 'front' ? 'Rout the control cavity from the front following the template, ' + mm(cvD) + ' deep. It will be covered by the ' + (SHAPES[c.shape].front === 'plate' ? 'control plate' : 'pickguard') + '.' :
     'Flip the body and rout the cavity from the back following the template, ' + mm(cvD) + ' deep, leaving a ' + mm(6) + ' top. Then rout a 3 mm deep ledge 8 mm wider all round for the cover plate.' + (c.carve === 'carved' ? ' With a carved top, measure the remaining top thickness at every pot hole; use long-shaft pots.' : '')});
-  bs.push({t: 'Wire channels', d: 'Drill 6 mm channels with a long bit: from each pickup rout to the control cavity, from the cavity to the jack' + (D.sw && D.sw.type === 'toggle' && !D.knobs.some(k => Math.hypot(k.x - D.sw.x, k.y - D.sw.y) < 120) ? ', and from the toggle cavity to the neck pickup rout' : '') + ', and a 3 mm ground-wire hole to the ' + (D.B.trem ? 'spring cavity' : 'bridge') + '. Aim through the neck pocket or pickup routs so entry holes are hidden.'});
+  if (D.battery) bs.push({t: 'Battery box', d: 'Active pickups need a 9 V battery you can change without opening the guitar. On the back, rout a pocket ' + kv(f1(D.battery.w) + ' × ' + f1(D.battery.h) + ' mm, ' + f1(D.battery.depth) + ' deep') + ' centred ' + mm(Math.abs(D.battery.x - L)) + (D.battery.x >= L ? ' behind' : ' in front of') + ' the scale line and ' + mm(Math.abs(D.battery.y)) + ' to the ' + (D.battery.y < 0 ? 'bass' : 'treble') + ' side of the centre line (dashed box on sheet 2 and on the body template). <b>Measure your battery box first</b>: flip-lid boxes differ by a few millimetres. Leave at least ' + mm(T - D.battery.depth) + ' of wood under it.'});
+  else if (c.active) bs.push({t: 'Battery space', d: 'This body has no clear spot for a separate battery box, so the 9 V battery lives in the control cavity. Make the cavity ' + mm(25) + ' longer than the template toward the butt, and stick a battery clip to its wall.'});
+  if (c.fholes && D.S.fh) bs.push({t: 'Chambers and f-holes', d: (capT ? 'Do this before the top cap is glued on. ' : 'Without a cap the body is hollowed from the back and closed with a 5 mm back plate glued into a ledge. ') + 'Hollow both wings, leaving a rim ' + mm(14) + ' wide all round, a solid centre block ' + mm(100) + ' wide under the pickups, bridge and neck joint, and a ' + mm(6) + ' floor. Then cut the ' + D.S.fh.length + ' f-holes through the top over the chambers: drill the two round ends ' + kv('Ø 13 mm') + ', join them with a jeweller\'s saw or a 3 mm router bit following the template, and clean the edges with needle files.'});
+  bs.push({t: 'Wire channels', d: 'Drill 6 mm channels with a long bit: from each pickup rout to the control cavity, from the cavity to the jack' + (D.sw && D.sw.type === 'toggle' && !D.knobs.some(k => Math.hypot(k.x - D.sw.x, k.y - D.sw.y) < 120) ? ', and from the toggle cavity to the neck pickup rout' : '') + (D.battery ? ', from the battery box to the cavity' : '') + ', and a 3 mm ground-wire hole to the ' + (D.B.trem ? 'spring cavity' : 'bridge') + '. Aim through the neck pocket or pickup routs so entry holes are hidden.'});
   bs.push({t: 'Control and jack holes', d: 'Drill ' + D.knobs.length + ' pot holes ' + kv('Ø 9.5 mm') + (D.sw ? (D.sw.type === 'toggle' ? ', a ' + kv('Ø 12 mm') + ' toggle hole' : ', and the ' + kv('30 × 4 mm') + ' blade-switch slot (drill a row of 4 mm holes and file)') : '') + ' at the template positions' + (c.killSwitch ? ', plus Ø 12 mm for the kill switch' : '') + '. Jack: ' + (D.jack.type === 'side' ? 'bore ' + kv('Ø 22 mm') + ' into the edge, 45 mm deep toward the cavity, with the body clamped upright.' : 'bore ' + kv('Ø 22 mm') + ' under the jack plate position, 25 mm deep, joined to the cavity by a channel.')});
   /* bridge */
   const bh = bridgeHoles(D), studs = bh.filter(h => h.t === 'stud');
@@ -153,12 +159,19 @@ function buildGuide(c, D) {
   else if (c.bridge === 'vintage') bd = 'Mark the line of six mounting screws ' + mm(9) + ' in front of the scale line, holes at ' + D.pitch + ' mm pitch. Drill ' + kv('Ø 2.5 mm') + ' pilots. Rout the through-slot for the tremolo block (' + kv(f1(D.spread + 24) + ' × 20 mm') + ', flared toward the back) and, on the back, the spring cavity (' + kv(f1(D.spread + 10) + ' × 118 mm, 17 deep') + '). <b>Check all of these against your tremolo.</b>';
   else if (c.bridge === 'twopoint') bd = 'Drill two stud holes ' + kv('Ø ' + f1(studs[0].r * 2) + ' mm') + ' ' + mm(9) + ' in front of the scale line, ' + mm(studs[1].y - studs[0].y) + ' apart, exactly square to the centre line (check your bushing diameter and spacing). Rout the block slot and rear spring cavity as on sheet 2, verified against the tremolo.';
   else if (c.bridge === 'floyd') bd = 'Use the maker\'s routing template for this tremolo: stud spacing ' + mm(studs[1].y - studs[0].y) + ', studs ' + mm(7) + ' in front of the scale line. Rout the top recess (if recessing), the through-cavity and the rear spring cavity. Tolerances are tight: test on scrap first.';
-  else if (c.bridge === 'tom') bd = 'Bridge posts ' + mm(studs[1].y - studs[0].y) + ' apart: treble post ' + mm(1.5) + ' behind the scale line, bass post ' + mm(4.5) + ' behind (this slant gives intonation range). Tailpiece studs ' + mm(studs[3].y - studs[2].y) + ' apart, ' + mm(42) + ' behind the scale line. Drill for the bushings on the drill press (snug: test the diameter on scrap) and press them in after finishing.';
+  else if (c.bridge === 'tom' || c.bridge === 'bigs') {
+    bd = 'Bridge posts ' + mm(studs[1].y - studs[0].y) + ' apart: treble post ' + mm(1.5) + ' behind the scale line, bass post ' + mm(4.5) + ' behind (this slant gives intonation range). Drill for the bushings on the drill press (snug: test the diameter on scrap) and press them in after finishing.';
+    if (c.bridge === 'bigs') bd += ' Vibrato tailpiece: centre it on the centre line with its string bar about ' + mm(64) + ' behind the scale line, mark its screw holes from the unit itself and drill ' + kv('Ø 2.5 mm') + ' pilots. Use a roller bridge so the strings slide freely.';
+    else if (D.thru) {
+      const xs = D.thru.map(p => p[0] - L), x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs);
+      bd += ' No tailpiece: the strings go through the body. Mark ' + D.n + ' holes at ' + D.pitch + ' mm pitch, ' + (x1 - x0 < .5 ? 'in a straight row ' + mm(x0) + ' behind the scale line' : 'in a ' + ({vee: 'V', arc: 'curved', stagger: 'staggered'}[c.thruStyle] || '') + ' pattern from ' + mm(x0) + ' to ' + mm(x1) + ' behind the scale line (positions on sheet 2 and the body template)') + '. Drill ' + kv('Ø 3.2 mm') + ' right through on the drill press with a backing board, then counterbore ' + kv('Ø 8 mm') + ' for the ferrules: shallow on the top, ' + mm(10) + ' deep on the back.';
+    } else bd += ' Tailpiece studs ' + mm(studs[3].y - studs[2].y) + ' apart, ' + mm(42) + ' behind the scale line.';
+  } else if (c.bridge === 'tplate') bd = 'The plate carries the bridge pickup, so its position fixes both. Set it so the saddles, at two-thirds of their forward travel, sit on the scale line; centre it, mark the four screws and drill ' + kv('Ø 2.5 mm') + ' pilots. The bridge pickup rout sits under the plate opening.' + (D.thru ? ' Drill ' + D.n + ' string holes ' + kv('Ø 3.2 mm') + ' through the plate holes on the drill press, then counterbore ' + kv('Ø 8 mm') + ' from the back for the ferrules. Use a pin jig so the rear row comes out straight.' : ' This build is top-loaded: the strings anchor in the back lip of the plate, no body holes.');
   else bd = 'Wraparound studs ' + mm(studs[1].y - studs[0].y) + ' apart: treble stud ' + mm(2) + ' and bass stud ' + mm(5) + ' behind the scale line. Drill on the drill press for a snug bushing fit.';
   bs.push({t: 'Bridge', d: bd});
   if (c.carve === 'carved') bs.push({t: 'Carve the top', d: 'Rout stepped contour lines around the edge (deepest step leaves the edge ' + mm(capT ? capT - 10 : 6) + ' below the crown), then join the steps with gouges, a carving disc and scrapers into a smooth arch. Keep a flat plateau under the bridge and pickups. Work both halves alternately so it stays symmetric.'});
   if (c.contours) bs.push({t: 'Comfort contours', d: 'Forearm bevel: on the bass side of the lower bout, mark a line about 55 mm in from the edge on the top and 18 mm down the side, and plane/rasp the wedge away to a smooth ramp. Belly cut: on the back upper bass side, scoop a hollow about 180 mm long and 12-15 mm deep at the edge with a rasp. Blend with a sanding block.'});
-  bs.push({t: 'Edge round-over', d: c.binding !== 'none' ? 'Leave the top edge square for the binding; round the back edge with a 6 mm round-over bit.' : 'Rout a ' + (c.shape === 'slab' ? '3 mm' : c.carve === 'carved' ? '3 mm (back only)' : '9-12 mm') + ' round-over on the top and back edges in two passes.'});
+  bs.push({t: 'Edge round-over', d: c.binding !== 'none' ? 'Leave the top edge square for the binding; round the back edge with a 6 mm round-over bit.' : 'Rout a ' + (c.shape === 'tee' ? '3 mm' : c.carve === 'carved' ? '3 mm (back only)' : '9-12 mm') + ' round-over on the top and back edges in two passes.'});
   if (c.binding !== 'none') bs.push({t: 'Binding', d: 'Cut a channel the size of your binding (typically 1.5 × 6 mm) around the top with the bearing-guided cutter. Glue the ' + c.binding + ' binding with binding cement, taping every 20 mm, starting at the waist. Heat tight curves at the horns gently with a hair dryer. Scrape flush after 24 h.'});
   g.push({t: 'Body', time: '15-25 hours', steps: bs});
 
@@ -193,16 +206,16 @@ function buildGuide(c, D) {
 /* ---------- spec summary, parts, cut list ---------- */
 function specRows(c, D) {
   return [
-    ['Body', SHAPES[c.shape].n + ', ' + WOODS[c.bodyWood].n + (c.topWood !== 'none' ? ' with ' + WOODS[c.topWood].n + ' cap' : '') + ', ' + c.bodyThick + ' mm, ' + (c.carve === 'carved' ? 'carved top' : 'flat top')],
+    ['Body', SHAPES[c.shape].n + ', ' + WOODS[c.bodyWood].n + (c.topWood !== 'none' ? ' with ' + WOODS[c.topWood].n + ' cap' : '') + ', ' + c.bodyThick + ' mm, ' + (c.carve === 'carved' ? 'carved top' : 'flat top') + (c.fholes && D.S.fh ? ', semi-hollow with f-holes' : '')],
     ['Size', Math.round(D.total) + ' mm overall · body ' + Math.round(D.body.len) + ' × ' + Math.round(D.body.width) + ' mm'],
     ['Finish', FINISHES[c.finish].n + (c.finish !== 'natural' ? ', ' + colorName(c.color) : '') + ', ' + c.sheen + (c.binding !== 'none' ? ', ' + c.binding + ' binding' : '') + (D.guard ? ', ' + c.pickguard + ' pickguard' : '')],
     ['Neck', CON[c.construction] + ', ' + WOODS[c.neckWood].n + ', ' + c.profile + ' profile ' + c.thick1 + ' / ' + c.thick12 + ' mm, joins at fret ' + D.jointFret.toFixed(1)],
     ['Scale', (D.L / 25.4).toFixed(2) + '" (' + f1(D.L) + ' mm), ' + c.frets + ' frets, ' + FRETWIRE[c.fretwire].n.toLowerCase()],
     ['Fretboard', WOODS[c.boardWood].n + ', radius ' + (c.radius === 'compound' ? '10"-16" compound' : c.radius + '"') + ', ' + c.inlay + ' inlays, nut ' + f1(c.nutWidth) + ' mm (' + (c.bridge === 'floyd' ? 'locking' : c.nut) + ')'],
-    ['Headstock', {inline: c.strings + ' in line', reverse: 'reverse in line', split: Math.ceil(c.strings / 2) + '+' + Math.floor(c.strings / 2)}[c.head] + ', ' + c.headStyle + ', ' + (D.headAngle ? '13° angled' : 'straight') + (c.matchHead ? ', matching colour' : '')],
+    ['Headstock', {inline: c.strings + ' in line', reverse: 'reverse in line', split: Math.ceil(c.strings / 2) + '+' + Math.floor(c.strings / 2)}[c.head] + ', ' + HEADS[c.headStyle].n.toLowerCase() + ', ' + (D.headAngle ? '13° angled' : 'straight') + (c.matchHead ? ', matching colour' : '')],
     ['Geometry', 'Neck angle ' + D.angle.toFixed(1) + '° · strings ' + f1(D.bridgeH) + ' mm above the top at the bridge · spread ' + f1(D.spread) + ' mm'],
-    ['Bridge', BRIDGES[c.bridge].n + (c.bridge === 'hardtail' && c.stringThru ? ', strings through body' : '') + ' · ' + c.tuners + ' tuners · ' + HW[c.hw].n.toLowerCase() + ' hardware'],
-    ['Electronics', PICKUPS[c.pickups].n + ' (' + c.puColor + '), ' + c.controls.replace('v', ' vol ').replace('t', ' tone').trim() + (D.sw ? ', ' + D.sw.ways + '-way ' + D.sw.type : '') + ', ' + D.pot + ' pots, ' + D.cap +
+    ['Bridge', BRIDGES[c.bridge].n.replace(D.thru && c.bridge === 'tom' ? ' + stop tailpiece' : '\u0000', '') + (D.thru ? ', strings through body' : '') + ' · ' + c.tuners + ' tuners · ' + HW[c.hw].n.toLowerCase() + ' hardware'],
+    ['Electronics', PICKUPS[c.pickups].n + ' (' + c.puColor + (c.active ? ', active 9 V' : '') + '), ' + c.controls.replace('v', ' vol ').replace('t', ' tone').trim() + (D.sw ? ', ' + D.sw.ways + '-way ' + D.sw.type : '') + ', ' + D.pot + ' pots, ' + D.cap +
       (c.coilSplit ? ', coil split' : '') + (c.trebleBleed ? ', treble bleed' : '') + (c.killSwitch ? ', kill switch' : '') + ', ' + c.jack + ' jack'],
     ['Strings', c.strings + ' × ' + c.gauge],
     ['Estimated weight', D.weight.toFixed(1) + ' kg (body ' + D.wBody.toFixed(1) + ' kg)']
@@ -210,7 +223,7 @@ function specRows(c, D) {
 }
 
 function partsData(c, D) {
-  const n = D.n, kc = CONTROLS[c.controls], T = c.bodyThick, capT = D.topT, pk = D.pocket, tom = c.bridge === 'tom' || c.bridge === 'wrap';
+  const n = D.n, kc = CONTROLS[c.controls], T = c.bodyThick, capT = D.topT, pk = D.pocket, tom = c.bridge === 'tom' || c.bridge === 'wrap' || c.bridge === 'bigs';
   const wood = [], hw = [], el = [], misc = [];
   if (c.construction === 'thru') {
     wood.push(['1', WOODS[c.neckWood].n + ' neck-through blank', Math.ceil((D.total + 40) / 10) * 10 + ' × ' + Math.ceil(D.wEnd + 10) + ' × ' + Math.max(T, 45) + ' mm, quarter-sawn or laminated']);
@@ -227,26 +240,28 @@ function partsData(c, D) {
   hw.push([(Math.ceil(fl / 100) / 10).toFixed(1) + ' m', 'Fret wire, ' + FRETWIRE[c.fretwire].n.toLowerCase(), D.fw.w + ' × ' + D.fw.h + ' mm crown (' + c.frets + ' frets incl. waste)']);
   hw.push(['1', c.bridge === 'floyd' ? 'Locking nut' : 'Nut blank, ' + c.nut, f1(D.w0) + ' mm wide']);
   hw.push([String(n), 'Tuners, ' + c.tuners + ', ' + HW[c.hw].n.toLowerCase(), {inline: n + ' in line', reverse: n + ' in line (reverse)', split: Math.ceil(n / 2) + ' left + ' + Math.floor(n / 2) + ' right'}[c.head] + ', Ø ' + D.tunerHole + ' mm holes']);
-  hw.push(['1', BRIDGES[c.bridge].n + ', ' + n + '-string', 'String spacing ' + D.pitch + ' mm (' + f1(D.spread) + ' E to E), saddle radius ' + (c.radius === 'compound' ? '16"' : c.radius + '"')]);
-  if (c.bridge === 'hardtail' && c.stringThru) hw.push([String(n), 'String ferrules', 'Ø 8 mm']);
+  hw.push(['1', (D.thru && c.bridge === 'tom' ? 'Tune-o-matic bridge (no tailpiece)' : BRIDGES[c.bridge].n) + ', ' + n + '-string', 'String spacing ' + D.pitch + ' mm (' + f1(D.spread) + ' E to E), saddle radius ' + (c.radius === 'compound' ? '16"' : c.radius + '"')]);
+  if (D.thru) hw.push([String(n), 'String ferrules, rear', 'Ø 8 mm']);
+  if (D.thru && c.bridge === 'tom') hw.push([String(n), 'String ferrules, top', 'Ø 8 mm, flush type']);
   if (D.B.trem && c.bridge !== 'floyd') hw.push(['1', 'Tremolo springs, claw and back cover', '3 springs']);
   if (c.head !== 'split' && c.headAngle === 'straight' && c.bridge !== 'floyd') hw.push(['2', 'String trees', '']);
   if (c.construction === 'bolt') hw.push(['1', 'Neck plate with 4 screws', '51 × 64 mm plate, 4.2 × 45 mm screws']);
   hw.push(['2', 'Strap buttons with screws', HW[c.hw].n]);
   if (D.guard) hw.push(['1', 'Pickguard blank, ' + c.pickguard, '3-ply, about 300 × 250 mm, plus 8-11 screws']);
-  if (c.ctrlMount === 'rear') hw.push(['1', 'Control cavity cover', 'Cut from 2 mm plastic to the cavity ledge, 4-6 screws']);
+  if (c.ctrlMount === 'rear' && !(c.fholes && D.S.fh)) hw.push(['1', 'Control cavity cover', 'Cut from 2 mm plastic to the cavity ledge, 4-6 screws']);
   if (c.ctrlMount === 'front' && SHAPES[c.shape].front === 'plate') hw.push(['1', 'Control plate', HW[c.hw].n]);
   if (c.binding !== 'none') hw.push(['2 m', 'Body binding, ' + c.binding, '1.5 × 6 mm']);
   if (c.inlay !== 'none') hw.push(['1 set', c.inlayColor + ' ' + c.inlay + ' inlays', 'plus 2 mm side dot rod']);
   const cnt = {};
   D.pickups.forEach(p => { cnt[p.type] = (cnt[p.type] || 0) + 1; });
-  Object.keys(cnt).forEach(t => el.push([String(cnt[t]), PU_SIZE[t].n + ' pickup' + (cnt[t] > 1 ? 's' : ''), c.puColor + (t === 'H' && (c.coilSplit || (D.sw && D.sw.ways === '5' && D.pickups.length === 2)) ? ', 4-conductor wiring' : '') + (n > 6 ? ', ' + n + '-string' : '') +
+  Object.keys(cnt).forEach(t => el.push([String(cnt[t]), (c.active ? 'Active ' : '') + PU_SIZE[t].n + ' pickup' + (cnt[t] > 1 ? 's' : ''), c.puColor + (t === 'H' && (c.coilSplit || (D.sw && D.sw.ways === '5' && D.pickups.length === 2)) ? ', 4-conductor wiring' : '') + (n > 6 ? ', ' + n + '-string' : '') +
     (t === 'H' ? ', with mounting rings' : '')]));
   el.push([String(kc[0] + kc[1] - (c.coilSplit ? 1 : 0)), 'Potentiometers ' + D.pot + ' audio', c.carve === 'carved' ? 'long shaft' : 'standard shaft']);
   if (c.coilSplit) el.push(['1', 'Push-pull pot ' + D.pot, 'for coil split']);
   if (kc[1]) el.push([String(kc[1]), 'Capacitor ' + D.cap, 'film type']);
   if (D.sw) el.push(['1', D.sw.ways + '-way ' + D.sw.type + ' switch', D.sw.ways === '5' && D.pickups.length === 2 ? '4-pole super switch' : '']);
-  el.push(['1', 'Output jack 6.35 mm mono', c.jack === 'side' ? 'with side jack plate or cup' : 'with top jack plate']);
+  if (c.active) el.push(['1', '9 V battery', D.battery ? 'with flip-lid battery box, about ' + f1(D.battery.w - 4) + ' × ' + f1(D.battery.h - 4) + ' mm' : 'with snap clip']);
+  el.push(['1', c.active ? 'Output jack 6.35 mm stereo (switches the battery)' : 'Output jack 6.35 mm mono', c.jack === 'side' ? 'with side jack plate or cup' : 'with top jack plate']);
   el.push([String(kc[0] + kc[1]), 'Knobs, ' + c.knobColor, '6 mm shaft']);
   if (c.trebleBleed) el.push(['1', 'Treble bleed', '1 nF capacitor + 150 k resistor']);
   if (c.killSwitch) el.push(['1', 'Momentary push button', 'normally open']);

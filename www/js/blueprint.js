@@ -78,15 +78,31 @@ function bridgeHoles(D) {
   const c = D.c, L = D.L, n = D.n, sp = D.spread, ex = (n - 6) * D.pitch / 2, h = [], B = c.bridge;
   if (B === 'hardtail') {
     [-1, 1].forEach(k => { h.push({x: L + 26, y: k * (sp / 2 + 9), r: 1.3, t: 'screw'}); h.push({x: L - 8, y: k * (sp / 2 + 9), r: 1.3, t: 'screw'}); });
-    if (c.stringThru) D.strings.forEach(s => h.push({x: L + 24, y: s.yB, r: 1.6, t: 'string'}));
+  } else if (B === 'tplate') {
+    [-1, 1].forEach(k => { h.push({x: L + 18, y: k * (sp / 2 + 11), r: 1.3, t: 'screw'}); h.push({x: L - 58, y: k * (sp / 2 + 11), r: 1.3, t: 'screw'}); });
   } else if (B === 'vintage') D.strings.forEach(s => h.push({x: L - 9, y: s.yB, r: 1.3, t: 'screw'}));
   else if (B === 'twopoint') [-1, 1].forEach(k => h.push({x: L - 9, y: k * (28 + ex), r: 5, t: 'stud'}));
   else if (B === 'floyd') [-1, 1].forEach(k => h.push({x: L - 7, y: k * (37.15 + ex), r: 5, t: 'stud'}));
-  else if (B === 'tom') {
+  else if (B === 'tom' || B === 'bigs') {
     h.push({x: L + 4.5, y: -(37 + ex), r: 5.5, t: 'stud'}, {x: L + 1.5, y: 37 + ex, r: 5.5, t: 'stud'});
-    [-1, 1].forEach(k => h.push({x: L + 42, y: k * (41 + ex), r: 6, t: 'stud'}));
+    if (B === 'tom' && !D.thru) [-1, 1].forEach(k => h.push({x: L + 42, y: k * (41 + ex), r: 6, t: 'stud'}));
+    if (B === 'bigs') { [-1, 1].forEach(k => h.push({x: L + 58, y: k * (sp / 2 + 5), r: 1.3, t: 'vib'})); h.push({x: L + 112, y: 0, r: 1.3, t: 'vib'}); }
   } else { h.push({x: L + 5, y: -(41 + ex), r: 6, t: 'stud'}, {x: L + 2, y: 41 + ex, r: 6, t: 'stud'}); }
+  if (D.thru) D.thru.forEach(p => h.push({x: p[0], y: p[1], r: 1.6, t: 'string'}));
   return h;
+}
+
+/* f-hole outline in model space: same centre line as the preview, 7.5 wide with round ends */
+function fholeLines(D, k) {
+  const c = D.c, S = D.S, g = [];
+  if (!(c.fholes && S.fh)) return '';
+  S.fh.forEach(f => {
+    const sd = f[1] < 0 ? -1 : 1, x = D.L + f[0], d = fholePath(x, f[1], sd), ends = [[x - 50, f[1] - sd * 3], [x + 50, f[1] + sd * 3]];
+    g.push('<path d="' + d + '" stroke-width="7.5"/>' + ends.map(e => mCirc(e[0], e[1], 6.6, 'fill="currentColor" stroke="none"')).join('') +
+      '<path d="' + d + '" stroke="var(--paper,#fff)" stroke-width="' + (7.5 - .5 * k).toFixed(2) + '"/>' +
+      ends.map(e => mCirc(e[0], e[1], (6.6 - .25 * k).toFixed(2), 'fill="var(--paper,#fff)" stroke="none"')).join(''));
+  });
+  return g.join('');
 }
 
 function bodyRouts(D, V, o) {  // o.full → include wire channels and labels suited to templates
@@ -98,8 +114,8 @@ function bodyRouts(D, V, o) {  // o.full → include wire channels and labels su
     const d = pts.length > 1 ? 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') : 'M' + pts[0][0] + ' ' + pts[0][1] + 'l0.01 0';
     return '<path d="' + d + '" stroke-width="' + w.toFixed(2) + '"/><path d="' + d + '" stroke="var(--paper,#fff)" stroke-width="' + (w - .5 * k).toFixed(2) + '"/>';
   };
-  g.push(fat(cv.pts, cw));
-  if (cv.far) g.push(fat([cv.far], 40));
+  const hollow = c.fholes && D.S.fh;   // controls sit in the hollow wing: no cavity to rout
+  if (!hollow) { g.push(fat(cv.pts, cw)); if (cv.far) g.push(fat([cv.far], 40)); }
   /* wire channels */
   const hub = cv.pts[Math.min(1, cv.pts.length - 1)];
   D.pickups.forEach(p => g.push(mLine(p.x, p.w / 2 - 6, hub[0], hub[1], thin + dash)));
@@ -133,6 +149,14 @@ function bodyRouts(D, V, o) {  // o.full → include wire channels and labels su
   }
   if (D.kill) g.push(mCirc(D.kill.x, D.kill.y, 6));
   g.push(mCirc(D.jack.x, D.jack.y, D.jack.type === 'top' ? 11 : 11, D.jack.type === 'side' ? dash : ''));
+  /* battery box (rear) and its wire channel to the control cavity */
+  if (D.battery) {
+    const q = D.battery;
+    g.push(mRect(q.x, q.y, q.w, q.h, 3, dash) + mLine(q.x - q.w / 2 + 8, q.y - q.h / 2 + 6, q.x + q.w / 2 - 8, q.y + q.h / 2 - 6, thin) + mLine(q.x - q.w / 2 + 8, q.y + q.h / 2 - 6, q.x + q.w / 2 - 8, q.y - q.h / 2 + 6, thin));
+    g.push(mLine(q.x, q.y, hub[0], hub[1], thin + dash));
+  }
+  if (c.bridge === 'tplate') g.push(mRect(L - 20, 0, 88, D.spread + 34, 3, thin));
+  g.push(fholeLines(D, k));
   return g.join('');
 }
 
@@ -170,9 +194,16 @@ function hardwareLines(D, V) {
   D.knobs.forEach(q => g.push(mCirc(q.x, q.y, 12)));
   if (D.sw) g.push(mCirc(D.sw.x, D.sw.y, 6));
   g.push(mCirc(D.jack.x, D.jack.y, 7));
-  const tom = c.bridge === 'tom' || c.bridge === 'wrap';
-  g.push(tom ? mRect(L + 3, 0, 13, D.spread + 34, 4) + (c.bridge === 'tom' ? mRect(L + 42, 0, 14, D.spread + 44, 6) : '') : mRect(L + 9, 0, 44, D.spread + 32, 2));
-  D.strings.forEach((s, i) => g.push('<path d="M' + D.head.posts[i][0] + ' ' + D.head.posts[i][1] + 'L0 ' + s.yN.toFixed(2) + 'L' + (L + D.B.end) + ' ' + s.yB.toFixed(2) + '"' + thin + '/>'));
+  const B = c.bridge, sp = D.spread;
+  if (B === 'tom' || B === 'wrap' || B === 'bigs') {
+    g.push(mRect(L + 3, 0, 13, sp + 34, 4));
+    if (B === 'tom' && !D.thru) g.push(mRect(L + 42, 0, 14, sp + 44, 6));
+    if (B === 'bigs') { const w = sp + 22; g.push('<path d="M' + (L + 44) + ' ' + (-w / 2) + 'L' + (L + 100) + ' ' + (-w / 2 + 4) + 'Q' + (L + 128) + ' 0 ' + (L + 100) + ' ' + (w / 2 - 4) + 'L' + (L + 44) + ' ' + (w / 2) + 'Z"/>' + mRect(L + 64, 0, 9, w - 2, 4.5, thin)); }
+  } else if (B === 'tplate') g.push(mRect(L - 20, 0, 88, sp + 34, 3) + mRect(L + 21, 0, 3, sp + 30, 1, thin));
+  else g.push(mRect(L + 9, 0, 44, sp + 32, 2));
+  if (D.thru) D.thru.forEach(p => g.push(mCirc(p[0], p[1], B === 'tom' ? 3.6 : 1.6, thin)));
+  D.strings.forEach((s, i) => g.push('<path d="M' + D.head.posts[i][0] + ' ' + D.head.posts[i][1] + 'L0 ' + s.yN.toFixed(2) + 'L' + D.endX(i).toFixed(2) + ' ' + s.yB.toFixed(2) + '"' + thin + '/>'));
+  g.push(fholeLines(D, k));
   if (D.guard) g.push('<path d="' + D.guard + '"' + thin + '/>');
   return g.join('');
 }
@@ -222,11 +253,11 @@ function sideView(P, D, V) {  // V: {sx: sheet x of body top plane, oy, s}
 function titleBlock(P, c, title, no, total, scale) {
   const y = PH - 13;
   P.o.push('<rect x=".4" y=".4" width="' + (PW - .8) + '" height="' + (PH - .8) + '" fill="none" stroke="currentColor" stroke-width=".5"/>');
-  P.ln(.4, y, PW - .4, y, .35); P.ln(48, y, 48, PH - .4, .2); P.ln(124, y, 124, PH - .4, .2); P.ln(158, y, 158, PH - .4, .2);
+  P.ln(.4, y, PW - .4, y, .35); P.ln(48, y, 48, PH - .4, .2); P.ln(112, y, 112, PH - .4, .2); P.ln(143, y, 143, PH - .4, .2);
   P.tx(3, y + 5.4, 'GUITAR FORGE', {s: 3.6, b: 1}); P.tx(3, y + 10, 'Dimensions in mm · verify before cutting', {s: 1.9});
-  P.tx(51, y + 4.6, 'DESIGN', {s: 1.8}); P.tx(51, y + 10, c.name.slice(0, 34), {s: 3.6, b: 1});
-  P.tx(127, y + 4.6, 'SCALE', {s: 1.8}); P.tx(127, y + 10, scale, {s: 3.4, b: 1});
-  P.tx(161, y + 4.6, 'SHEET ' + no + ' / ' + total, {s: 1.8}); P.tx(161, y + 10, title, {s: 2.9, b: 1});
+  P.tx(51, y + 4.6, 'DESIGN', {s: 1.8}); P.tx(51, y + 10, c.name.slice(0, 28), {s: c.name.length > 22 ? 3 : 3.6, b: 1});
+  P.tx(115, y + 4.6, 'SCALE', {s: 1.8}); P.tx(115, y + 10, scale, {s: 3.4, b: 1});
+  P.tx(146, y + 4.6, 'SHEET ' + no + ' / ' + total, {s: 1.8}); P.tx(146, y + 10, title, {s: 2.9, b: 1});
 }
 const svgOpen = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + PW + ' ' + PH + '">';
 
@@ -261,7 +292,8 @@ function blueprintSheets(c, D) {
       ['Width @ 12th', f1(D.w12)], ['String spread', f1(D.spread) + ' @ bridge'], ['Radius', c.radius === 'compound' ? '10"-16"' : c.radius + '"'],
       ['Neck profile', c.profile + ' ' + c.thick1 + ' / ' + c.thick12], ['Neck joint', {bolt: 'Bolt-on', set: 'Set', thru: 'Through'}[c.construction] + ' @ fret ' + D.jointFret.toFixed(1)],
       ['Neck angle', D.angle.toFixed(1) + '°'], ['Head angle', D.headAngle + '°'], ['Body', WOODS[c.bodyWood].n], ['Top', c.topWood === 'none' ? '-' : WOODS[c.topWood].n],
-      ['Neck / board', WOODS[c.neckWood].n + ' / ' + WOODS[c.boardWood].n], ['Thickness', T + ' mm'], ['Bridge', BRIDGES[c.bridge].n], ['Pickups', PICKUPS[c.pickups].n],
+      ['Neck / board', WOODS[c.neckWood].n + ' / ' + WOODS[c.boardWood].n], ['Thickness', T + ' mm'], ['Bridge', {tom: D.thru ? 'Tune-o-matic, string-thru' : 'Tune-o-matic + stop tail', hardtail: D.thru ? 'Hardtail, string-thru' : 'Hardtail, top-load', vintage: 'Vintage 6-screw tremolo', twopoint: '2-point tremolo', floyd: 'Locking tremolo', wrap: 'Wraparound', tplate: D.thru ? 'T-plate, string-thru' : 'T-plate, top-load', bigs: 'Roller + vibrato tail'}[c.bridge]],
+      ['Pickups', PICKUPS[c.pickups].n + (c.active ? ' active (9 V)' : '')],
       ['Finish', FINISHES[c.finish].n], ['Est. weight', D.weight.toFixed(1) + ' kg']];
     if (bx < PW - 44) {
       P.tx(bx, 24, 'SPECIFICATION', {s: 2.6, b: 1}); P.ln(bx, 25.5, PW - 4, 25.5, .2);
@@ -296,15 +328,25 @@ function blueprintSheets(c, D) {
     if (c.construction === 'thru') rows.push(['Centre section', f1(D.wEnd) + ' wide', 'full depth', 'Wings glued each side']);
     D.pickups.forEach(p => rows.push([p.pos + ' pickup (' + PU_SIZE[p.type].n + ')', f1(p.rw) + ' × ' + f1(p.rd) + (p.type === 'H' ? ' + ears' : ''), f1(p.depth) + (p.type === 'H' ? ' (22 at ears)' : ''),
       'Centre ' + f1(L - p.x) + ' from scale line' + (p.rot ? ', slanted 10°' : '')]));
-    rows.push(['Control cavity (' + (c.ctrlMount === 'front' ? 'front' : 'rear') + ')', '46 wide around holes', f1(cvDepth), c.ctrlMount === 'front' ? 'Hidden by guard/plate' : 'Leaves 6 top, 3 cover ledge']);
-    rows.push(['Pot holes × ' + D.knobs.length, 'Ø 9.5', 'through', D.knobs.map(q => q.label.replace('Volume', 'V').replace('Vol ', 'V').replace('Tone ', 'T').replace('Tone', 'T') + ' ' + f1(q.x - L) + '/' + f1(q.y)).join('   ')]);
+    if (c.fholes && D.S.fh) rows.push(['Controls', 'no cavity', '-', 'Mounted through the top into the hollow wing']);
+    else rows.push(['Control cavity (' + (c.ctrlMount === 'front' ? 'front' : 'rear') + ')', '46 wide around holes', f1(cvDepth), c.ctrlMount === 'front' ? 'Hidden by guard/plate' : 'Leaves 6 top, 3 cover ledge']);
+    rows.push(['Pot holes × ' + D.knobs.length, 'Ø 9.5', 'through', D.knobs.map(q => q.label.replace('Volume', 'V').replace('Vol ', 'V').replace('Tone ', 'T').replace('Tone', 'T') + ' ' + Math.round(q.x - L) + '/' + Math.round(q.y)).join('  ')]);
     if (D.sw) rows.push(['Selector (' + D.sw.ways + '-way ' + D.sw.type + ')', D.sw.type === 'toggle' ? 'Ø 12' : 'slot 30 × 4, screws 41 apart', 'through', 'At ' + f1(D.sw.x - L) + '/' + f1(D.sw.y)]);
     rows.push(['Output jack (' + D.jack.type + ')', D.jack.type === 'side' ? 'Ø 22 bore from edge' : 'Ø 22 under plate', D.jack.type === 'side' ? '45 deep' : '25', 'At ' + f1(D.jack.x - L) + '/' + f1(D.jack.y)]);
     const st = bridgeHoles(D);
     const studs = st.filter(h => h.t === 'stud'), scr = st.filter(h => h.t === 'screw'), thr = st.filter(h => h.t === 'string');
     if (studs.length) rows.push(['Bridge studs × ' + studs.length, 'Ø ' + f1(studs[0].r * 2) + ' (match bushings)', '20-25', studs.map(h => f1(h.x - L) + '/' + f1(h.y)).join('   ')]);
-    if (scr.length) rows.push(['Bridge screws × ' + scr.length, 'Ø 2.5 pilot', '18', 'Front row ' + f1(scr[scr.length - 1].x - L) + ' from scale line']);
-    if (thr.length) rows.push(['String-through × ' + thr.length, 'Ø 3.2, ferrules Ø 8 rear', 'through', 'Row at +24.0, pitch ' + D.pitch]);
+    if (scr.length) rows.push(['Bridge screws × ' + scr.length, 'Ø 2.5 pilot', '18', scr.length <= 4 ? scr.map(h => f1(h.x - L) + '/' + f1(h.y)).join('   ') : 'Front row ' + f1(scr[scr.length - 1].x - L) + ' from scale line']);
+    const vib = st.filter(h => h.t === 'vib');
+    if (vib.length) rows.push(['Vibrato tailpiece screws × ' + vib.length, 'Ø 2.5 pilot', '18', 'Mark from the unit; front pair at +' + f1(vib[0].x - L)]);
+    if (thr.length) {
+      const xs = thr.map(h => h.x - L), x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs);
+      const pat = x1 - x0 < .5 ? 'Straight row at +' + f1(x0) : ({vee: 'V', arc: 'Arc', stagger: 'Staggered'}[c.thruStyle] || 'Row') + ' pattern, +' + f1(x0) + ' to +' + f1(x1);
+      rows.push(['String-through × ' + thr.length, 'Ø 3.2' + (c.bridge === 'tom' ? ', top ferrules Ø 8' : '') + ', rear ferrules Ø 8', 'through', pat + ', pitch ' + D.pitch]);
+    }
+    if (D.battery) rows.push(['Battery box (rear)', f1(D.battery.w) + ' × ' + f1(D.battery.h), f1(D.battery.depth), 'Centre ' + f1(D.battery.x - L) + '/' + f1(D.battery.y) + ', Ø 6 channel to cavity']);
+    else if (c.active) rows.push(['Battery (9 V)', 'in control cavity', '-', 'Lengthen the cavity 25 mm for the battery clip']);
+    if (c.fholes && D.S.fh) rows.push(['F-holes × ' + D.S.fh.length, '7.5 wide, 112 long', 'through top', 'Centres ' + D.S.fh.map(f => Math.round(f[0]) + '/' + Math.round(f[1])).join('  ') + ' · 100 solid centre block']);
     if (D.B.trem) rows.push(['Tremolo routs', c.bridge === 'floyd' ? 'per maker template' : 'block slot ' + f1(D.spread + 24) + ' × 20', 'through', 'Spring cavity rear ' + f1(D.spread + 10) + ' × 118, 17 deep']);
     const ty = Math.max(Y(bb.x1) + 15, 200);
     P.tx(6, ty, 'ROUT AND DRILL SCHEDULE', {s: 2.6, b: 1});
@@ -446,6 +488,9 @@ function templateTiles(c, D) {
     if (c.construction !== 'thru') P.tx(X(0), Y(D.xj + D.pocket.len / 2), (c.construction === 'bolt' ? 'NECK POCKET ' : 'MORTISE ') + f1(D.pocket.depth) + ' deep', {s: 2.2, a: 'middle'});
     D.knobs.forEach(q => P.tx(X(q.y) + 7, Y(q.x) - 6, q.label + ' Ø9.5', {s: 2}));
     P.tx(X(D.jack.y) + 12, Y(D.jack.x), 'JACK', {s: 2});
+    if (D.battery) P.tx(X(D.battery.y), Y(D.battery.x + D.battery.w / 2 + 4), 'BATTERY BOX (REAR) ' + f1(D.battery.depth) + ' deep', {s: 2, a: 'middle'});
+    if (D.thru) P.tx(X(0), Y(Math.max.apply(0, D.thru.map(p => p[0])) + 6), 'STRING-THROUGH Ø3.2', {s: 2, a: 'middle'});
+    if (c.fholes && D.S.fh) D.S.fh.forEach(f => P.tx(X(f[1]), Y(L + f[0] + 64), 'F-HOLE', {s: 2, a: 'middle'}));
   });
   const hb = D.head.bbox, endX = c.construction === 'thru' ? D.boardEnd : Math.max(D.boardEnd, D.pocket.x1);
   const nb = {x0: hb.x0, x1: endX, y0: Math.min(hb.y0, -D.hw), y1: Math.max(hb.y1, D.hw)};
